@@ -1,10 +1,14 @@
 <script setup lang="ts">
 const cart = useCartStore();
 const orderStore = useOrderStore();
+const auth = useAuthStore();
+const reviewStore = useReviewStore();
 
 onMounted(() => {
   cart.load();
   orderStore.load();
+  auth.load();
+  reviewStore.load();
 });
 </script>
 

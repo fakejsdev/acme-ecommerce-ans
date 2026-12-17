@@ -1,9 +1,65 @@
 <script setup lang="ts">
-import type { OrderStatus } from "~/types/order";
+import type { OrderStatus, RmaStatus } from "~/types/order";
 
 const orderStore = useOrderStore();
 const consoleStore = useConsoleStore();
 const toast = useToast();
+
+const rmaModalOpen = ref(false);
+const rmaTargetOrderNumber = ref<string | null>(null);
+const rmaReason = ref("");
+const rmaError = ref<string | null>(null);
+
+const rmaPresets = [
+  "Nietrafiony rozmiar",
+  "Produkt niezgodny z oczekiwaniami",
+  "Wada fabryczna / uszkodzenie",
+];
+
+const rmaStatusMeta: Record<RmaStatus, { label: string; color: "warning" | "success" | "error" }> =
+  {
+    reported: { label: "Zwrot zgłoszony (RMA)", color: "warning" },
+    approved: { label: "Zwrot zaakceptowany", color: "success" },
+    rejected: { label: "Zwrot odrzucony", color: "error" },
+  };
+
+function openRmaModal(orderNumber: string) {
+  rmaTargetOrderNumber.value = orderNumber;
+  rmaReason.value = "";
+  rmaError.value = null;
+  rmaModalOpen.value = true;
+}
+
+function submitRma() {
+  rmaError.value = null;
+  if (!rmaTargetOrderNumber.value) return;
+  if (rmaReason.value.trim().length < 5) {
+    rmaError.value = "Podaj powód zwrotu (min. 5 znaków).";
+    return;
+  }
+
+  orderStore.requestReturn(rmaTargetOrderNumber.value, rmaReason.value);
+  toast.add({
+    title: "Zgłoszenie RMA przyjęte",
+    description: `Zamówienie ${rmaTargetOrderNumber.value} zostało oznaczone do zwrotu.`,
+    icon: "i-lucide-rotate-ccw",
+    color: "warning",
+  });
+
+  rmaModalOpen.value = false;
+  rmaTargetOrderNumber.value = null;
+  rmaReason.value = "";
+}
+
+function handleApproveRma(orderNumber: string) {
+  orderStore.approveReturn(orderNumber);
+  toast.add({
+    title: "Zwrot zaakceptowany",
+    description: "Stan magazynowy produktów został przywrócony (trigger SQL).",
+    icon: "i-lucide-check-circle",
+    color: "success",
+  });
+}
 
 const statusMeta: Record<
   OrderStatus,
@@ -160,10 +216,43 @@ function cancelOrder(orderNumber: string) {
           </div>
         </div>
 
+        <div
+          v-if="order.rma"
+          class="mt-4 flex items-center justify-between gap-4 rounded-lg border border-default bg-elevated px-4 py-3 text-xs"
+        >
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <UBadge
+                :color="rmaStatusMeta[order.rma.status].color"
+                variant="subtle"
+                size="sm"
+                :label="rmaStatusMeta[order.rma.status].label"
+              />
+              <span class="text-muted">{{ formatDate(order.rma.createdAt) }}</span>
+            </div>
+            <p class="text-muted">
+              Powód: <span class="text-default">{{ order.rma.reason }}</span>
+            </p>
+          </div>
+
+          <UButton
+            v-if="order.rma.status === 'reported'"
+            size="xs"
+            variant="subtle"
+            color="success"
+            icon="i-lucide-check"
+            label="Symuluj akceptację RMA"
+            @click="handleApproveRma(order.orderNumber)"
+          />
+        </div>
+
         <template #footer>
           <div class="flex items-center justify-between gap-4">
             <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted">
               <span>Dostawa: <strong class="text-default">{{ order.shippingLabel }}</strong></span>
+              <span v-if="order.trackingNumber">
+                Nr listu: <strong class="font-mono text-default">{{ order.trackingNumber }}</strong>
+              </span>
               <span>Płatność: <strong class="text-default">{{ order.paymentLabel }}</strong></span>
               <span>
                 Adres:
@@ -191,11 +280,72 @@ function cancelOrder(orderNumber: string) {
                 />
               </template>
 
+              <UButton
+                v-else-if="(order.status === 'paid' || order.status === 'shipped') && !order.rma"
+                size="sm"
+                variant="outline"
+                color="neutral"
+                icon="i-lucide-rotate-ccw"
+                label="Zgłoś zwrot (RMA)"
+                @click="openRmaModal(order.orderNumber)"
+              />
+
               <span class="text-base font-bold">{{ order.total.toFixed(2) }} zł</span>
             </div>
           </div>
         </template>
       </UCard>
     </div>
+
+    <UModal
+      v-model:open="rmaModalOpen"
+      title="Zgłoszenie zwrotu (RMA)"
+      :description="rmaTargetOrderNumber ? `Zamówienie ${rmaTargetOrderNumber}` : ''"
+    >
+      <template #body>
+        <form class="space-y-4" @submit.prevent="submitRma">
+          <div class="flex flex-wrap gap-1.5">
+            <UButton
+              v-for="preset in rmaPresets"
+              :key="preset"
+              type="button"
+              size="xs"
+              variant="subtle"
+              color="neutral"
+              :label="preset"
+              @click="rmaReason = preset"
+            />
+          </div>
+
+          <UFormField label="Powód zwrotu" required>
+            <UTextarea
+              v-model="rmaReason"
+              :rows="3"
+              placeholder="Opisz powód zwrotu produktu..."
+              class="w-full"
+            />
+          </UFormField>
+
+          <UAlert
+            v-if="rmaError"
+            color="error"
+            variant="subtle"
+            icon="i-lucide-alert-circle"
+            :title="rmaError"
+          />
+
+          <div class="flex justify-end gap-2 pt-2">
+            <UButton
+              type="button"
+              variant="ghost"
+              color="neutral"
+              label="Anuluj"
+              @click="rmaModalOpen = false"
+            />
+            <UButton type="submit" icon="i-lucide-rotate-ccw" label="Wyślij zgłoszenie RMA" />
+          </div>
+        </form>
+      </template>
+    </UModal>
   </div>
 </template>

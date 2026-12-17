@@ -1,7 +1,41 @@
 <script setup lang="ts">
-import type { NavigationMenuItem } from "@nuxt/ui";
+import type { DropdownMenuItem, NavigationMenuItem } from "@nuxt/ui";
 
 const cart = useCartStore();
+const auth = useAuthStore();
+const toast = useToast();
+
+const userMenuItems = computed<DropdownMenuItem[][]>(() => [
+  [
+    {
+      label: auth.user?.email ?? "",
+      slot: "account",
+      disabled: true,
+    },
+  ],
+  [
+    {
+      label: "Moje zamówienia",
+      icon: "i-lucide-receipt",
+      to: "/orders",
+    },
+  ],
+  [
+    {
+      label: "Wyloguj się",
+      icon: "i-lucide-log-out",
+      color: "error",
+      onSelect: () => {
+        auth.logout();
+        toast.add({
+          title: "Wylogowano",
+          icon: "i-lucide-log-out",
+          color: "neutral",
+        });
+      },
+    },
+  ],
+]);
 
 const items: NavigationMenuItem[] = [
   {
@@ -64,6 +98,31 @@ const items: NavigationMenuItem[] = [
   <UContainer class="h-16 flex items-center justify-between gap-6">
     <NuxtLink to="/" class="text-xl font-bold tracking-tight text-nowrap"> ACME INC.</NuxtLink>
     <UNavigationMenu :items="items" />
-    <UButton to="/checkout" icon="i-lucide-shopping-cart" :label="`Koszyk (${cart.totalCount})`" />
+    <div class="flex items-center gap-2">
+      <UDropdownMenu v-if="auth.isAuthenticated" :items="userMenuItems">
+        <UButton
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-user"
+          trailing-icon="i-lucide-chevron-down"
+          :label="auth.user?.firstName"
+        />
+      </UDropdownMenu>
+
+      <UButton
+        v-else
+        to="/login"
+        variant="ghost"
+        color="neutral"
+        icon="i-lucide-user"
+        label="Zaloguj"
+      />
+
+      <UButton
+        to="/checkout"
+        icon="i-lucide-shopping-cart"
+        :label="`Koszyk (${cart.totalCount})`"
+      />
+    </div>
   </UContainer>
 </template>
