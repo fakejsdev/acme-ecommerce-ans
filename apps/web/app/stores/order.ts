@@ -66,7 +66,51 @@ export const useOrderStore = defineStore("order", () => {
     const order = orders.value.find((o) => o.orderNumber === orderNumber);
     if (!order) return;
     order.status = status;
+    if (status === "paid" && !order.trackingNumber) {
+      const code = Math.floor(100000 + Math.random() * 900000);
+      order.trackingNumber = `PL-${new Date().getFullYear()}-${code}`;
+    }
     save();
+  }
+
+  function requestReturn(orderNumber: string, reason: string) {
+    const order = orders.value.find((o) => o.orderNumber === orderNumber);
+    if (!order) return;
+    order.rma = {
+      status: "reported",
+      reason: reason.trim(),
+      createdAt: new Date().toISOString(),
+    };
+    save();
+
+    useConsoleStore().log(
+      "SQL",
+      `INSERT INTO Zwrot (Zamowienie='${orderNumber}', status='Zgloszony')`,
+      {
+        level: "warn",
+        detail: `Powód: "${order.rma.reason}"`,
+      },
+    );
+  }
+
+  function approveReturn(orderNumber: string) {
+    const order = orders.value.find((o) => o.orderNumber === orderNumber);
+    if (!order?.rma) return;
+    order.rma.status = "approved";
+    save();
+
+    const totalItems = order.items.reduce((sum, i) => sum + i.quantity, 0);
+    const consoleStore = useConsoleStore();
+    consoleStore.log(
+      "SQL",
+      `UPDATE Zwrot SET status = 'Zaakceptowany' WHERE Zamowienie = '${orderNumber}'`,
+      { level: "success" },
+    );
+    consoleStore.log(
+      "SQL",
+      `TRIGGER TR_Zwrot_PrzywrocMagazyn → przywrócono +${totalItems} szt. w Wariant_Produktu`,
+      { level: "success", detail: "Automatyczny zwrot na stan magazynowy (MSSQL Trigger)" },
+    );
   }
 
   function getByNumber(orderNumber: string) {
@@ -83,6 +127,8 @@ export const useOrderStore = defineStore("order", () => {
     load,
     createOrder,
     updateStatus,
+    requestReturn,
+    approveReturn,
     getByNumber,
     clear,
   };

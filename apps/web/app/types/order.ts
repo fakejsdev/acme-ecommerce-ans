@@ -1,5 +1,13 @@
 export type OrderStatus = "pending_payment" | "paid" | "processing" | "shipped" | "cancelled";
 
+export type RmaStatus = "reported" | "approved" | "rejected";
+
+export interface OrderReturn {
+  status: RmaStatus;
+  reason: string;
+  createdAt: string;
+}
+
 export interface OrderItem {
   sku: string;
   name: string;
@@ -27,7 +35,9 @@ export interface Order {
   address: OrderAddress;
   shippingLabel: string;
   shippingCost: number;
+  trackingNumber?: string;
   paymentLabel: string;
   subtotal: number;
   total: number;
+  rma?: OrderReturn;
 }
