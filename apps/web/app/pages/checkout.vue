@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { SubmittedOrder } from "~/components/CheckoutOrderConfirmation.vue";
+
 const cart = useCartStore();
 const orderStore = useOrderStore();
 const toast = useToast();
@@ -35,17 +37,6 @@ const paymentMethods = [
 ] as const;
 
 type PaymentId = (typeof paymentMethods)[number]["id"];
-
-interface SubmittedOrder {
-  id: number;
-  orderNumber: string;
-  email: string;
-  total: number;
-  itemsCount: number;
-  shippingLabel: string;
-  paymentLabel: string;
-  status: "pending_payment" | "paid" | "timed_out";
-}
 
 const selectedShipping = ref<ShippingId>("inpost");
 const selectedPayment = ref<PaymentId>("payu-blik");
@@ -147,7 +138,7 @@ async function submitOrder() {
 }
 
 async function simulatePayuWebhook() {
-  if (!submittedOrder.value || submittedOrder.value.status !== "pending_payment") return;
+  if (submittedOrder.value?.status !== "pending_payment") return;
 
   isSimulatingPayment.value = true;
   try {
@@ -172,7 +163,7 @@ async function simulatePayuWebhook() {
 }
 
 async function simulatePaymentTimeout() {
-  if (!submittedOrder.value || submittedOrder.value.status !== "pending_payment") return;
+  if (submittedOrder.value?.status !== "pending_payment") return;
 
   isSimulatingTimeout.value = true;
   try {
@@ -199,167 +190,14 @@ async function simulatePaymentTimeout() {
 
 <template>
   <div class="flex-1 flex flex-col">
-    <div v-if="submittedOrder" class="my-auto mx-auto w-full max-w-xl py-8">
-      <UCard :ui="{ body: 'p-6 sm:p-8 space-y-6' }">
-        <div class="flex flex-col items-center text-center gap-3">
-          <div
-            class="flex h-12 w-12 items-center justify-center rounded-full"
-            :class="
-              submittedOrder.status === 'paid'
-                ? 'bg-success/10 text-success'
-                : submittedOrder.status === 'timed_out'
-                  ? 'bg-error/10 text-error'
-                  : 'bg-warning/10 text-warning'
-            "
-          >
-            <UIcon
-              :name="
-                submittedOrder.status === 'paid'
-                  ? 'i-lucide-check'
-                  : submittedOrder.status === 'timed_out'
-                    ? 'i-lucide-timer-off'
-                    : 'i-lucide-clock'
-              "
-              class="size-6"
-            />
-          </div>
-
-          <div class="space-y-1">
-            <h1 class="text-2xl font-bold tracking-tight">
-              {{
-                submittedOrder.status === "paid"
-                  ? "Płatność potwierdzona!"
-                  : submittedOrder.status === "timed_out"
-                    ? "Płatność wygasła (timeout)"
-                    : "Oczekiwanie na płatność"
-              }}
-            </h1>
-            <p class="text-sm text-muted">
-              Zamówienie
-              <span class="font-mono font-semibold text-default">
-                {{ submittedOrder.orderNumber }}
-              </span>
-            </p>
-          </div>
-
-          <UBadge
-            :color="
-              submittedOrder.status === 'paid'
-                ? 'success'
-                : submittedOrder.status === 'timed_out'
-                  ? 'error'
-                  : 'warning'
-            "
-            variant="subtle"
-            size="lg"
-            :label="
-              submittedOrder.status === 'paid'
-                ? 'Status: Opłacone — w realizacji'
-                : submittedOrder.status === 'timed_out'
-                  ? 'Status: Anulowane (timeout płatności)'
-                  : 'Status: Oczekuje na płatność PayU'
-            "
-          />
-        </div>
-
-        <div
-          class="grid grid-cols-3 gap-3 rounded-lg border border-default bg-elevated p-4 text-center text-xs"
-        >
-          <div class="flex flex-col items-center gap-1.5 text-success font-medium">
-            <UIcon name="i-lucide-check-circle" class="size-4" />
-            <span>1. Złożone</span>
-          </div>
-          <div
-            class="flex flex-col items-center gap-1.5 font-medium"
-            :class="
-              submittedOrder.status === 'paid'
-                ? 'text-success'
-                : submittedOrder.status === 'timed_out'
-                  ? 'text-error'
-                  : 'text-warning'
-            "
-          >
-            <UIcon
-              :name="
-                submittedOrder.status === 'paid'
-                  ? 'i-lucide-check-circle'
-                  : submittedOrder.status === 'timed_out'
-                    ? 'i-lucide-x-circle'
-                    : 'i-lucide-clock'
-              "
-              class="size-4"
-            />
-            <span>2. Płatność PayU</span>
-          </div>
-          <div class="flex flex-col items-center gap-1.5 text-muted">
-            <UIcon name="i-lucide-package" class="size-4" />
-            <span>3. Wysyłka</span>
-          </div>
-        </div>
-
-        <div class="overflow-hidden rounded-lg border border-default text-sm">
-          <div class="divide-y divide-default">
-            <div class="flex items-center justify-between gap-4 px-4 py-3">
-              <span class="text-muted">Potwierdzenie wysłano na</span>
-              <span class="font-medium">{{ submittedOrder.email }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-4 px-4 py-3">
-              <span class="text-muted">Produkty</span>
-              <span class="font-medium">{{ submittedOrder.itemsCount }} szt.</span>
-            </div>
-            <div class="flex items-center justify-between gap-4 px-4 py-3">
-              <span class="text-muted">Dostawa</span>
-              <span class="font-medium">{{ submittedOrder.shippingLabel }}</span>
-            </div>
-            <div class="flex items-center justify-between gap-4 px-4 py-3">
-              <span class="text-muted">Płatność</span>
-              <span class="font-medium">{{ submittedOrder.paymentLabel }}</span>
-            </div>
-          </div>
-          <div
-            class="flex items-center justify-between gap-4 border-t border-default bg-elevated px-4 py-3 text-base font-bold"
-          >
-            <span>Kwota do zapłaty</span>
-            <span>{{ submittedOrder.total.toFixed(2) }} zł</span>
-          </div>
-        </div>
-
-        <div class="flex flex-col gap-2 pt-1">
-          <UButton
-            v-if="submittedOrder.status === 'pending_payment'"
-            size="lg"
-            block
-            icon="i-lucide-credit-card"
-            label="Symuluj opłacenie PayU"
-            :loading="isSimulatingPayment"
-            :disabled="isSimulatingTimeout"
-            @click="simulatePayuWebhook"
-          />
-          <UButton
-            v-if="submittedOrder.status === 'pending_payment'"
-            size="md"
-            variant="outline"
-            color="error"
-            block
-            icon="i-lucide-timer-off"
-            label="Symuluj timeout płatności (15 min)"
-            :loading="isSimulatingTimeout"
-            :disabled="isSimulatingPayment"
-            @click="simulatePaymentTimeout"
-          />
-          <div class="grid grid-cols-2 gap-2">
-            <UButton to="/orders" variant="outline" color="neutral" block label="Moje zamówienia" />
-            <UButton
-              to="/products"
-              variant="ghost"
-              color="neutral"
-              block
-              label="Kontynuuj zakupy"
-            />
-          </div>
-        </div>
-      </UCard>
-    </div>
+    <CheckoutOrderConfirmation
+      v-if="submittedOrder"
+      :order="submittedOrder"
+      :is-simulating-payment="isSimulatingPayment"
+      :is-simulating-timeout="isSimulatingTimeout"
+      @pay="simulatePayuWebhook"
+      @timeout="simulatePaymentTimeout"
+    />
 
     <div
       v-else-if="cart.items.length === 0"
@@ -398,82 +236,7 @@ async function simulatePaymentTimeout() {
 
       <div class="grid grid-cols-12 items-start gap-6">
         <div class="col-span-8 space-y-5">
-          <UCard :ui="{ header: 'px-5 py-3.5', body: 'p-5' }">
-            <template #header>
-              <h2 class="text-sm font-semibold">Produkty w koszyku</h2>
-            </template>
-
-            <div class="divide-y divide-default">
-              <div
-                v-for="item in cart.items"
-                :key="`${item.product.sku}-${item.size}`"
-                class="flex items-center gap-4 py-3 first:pt-0 last:pb-0"
-              >
-                <NuxtLink
-                  :to="`/products/${item.product.sku}`"
-                  class="block h-16 w-14 shrink-0 overflow-hidden rounded-md border border-default bg-elevated"
-                >
-                  <img
-                    :src="item.product.imageUrl"
-                    :alt="item.product.name"
-                    width="56"
-                    height="64"
-                    class="h-full w-full object-cover"
-                  >
-                </NuxtLink>
-
-                <div class="min-w-0 flex-1">
-                  <NuxtLink
-                    :to="`/products/${item.product.sku}`"
-                    class="text-sm font-medium hover:underline line-clamp-1"
-                  >
-                    {{ item.product.name }}
-                  </NuxtLink>
-                  <div class="mt-1 flex items-center gap-2 text-xs text-muted">
-                    <UBadge
-                      variant="subtle"
-                      color="neutral"
-                      size="sm"
-                      :label="`Rozmiar: ${item.size}`"
-                    />
-                    <span class="font-mono">{{ item.product.sku }}</span>
-                  </div>
-                </div>
-
-                <div class="flex items-center rounded-md border border-default">
-                  <UButton
-                    icon="i-lucide-minus"
-                    size="xs"
-                    variant="ghost"
-                    color="neutral"
-                    @click="cart.updateQuantity(item.product.sku, item.size, item.quantity - 1)"
-                  />
-                  <span class="w-7 text-center text-sm font-medium">{{ item.quantity }}</span>
-                  <UButton
-                    icon="i-lucide-plus"
-                    size="xs"
-                    variant="ghost"
-                    color="neutral"
-                    :disabled="item.quantity >= item.product.stock"
-                    @click="cart.updateQuantity(item.product.sku, item.size, item.quantity + 1)"
-                  />
-                </div>
-
-                <div class="w-24 text-right text-sm font-semibold">
-                  {{ (item.product.price * item.quantity).toFixed(2) }} zł
-                </div>
-
-                <UButton
-                  icon="i-lucide-x"
-                  size="xs"
-                  variant="ghost"
-                  color="neutral"
-                  aria-label="Usuń produkt"
-                  @click="cart.removeItem(item.product.sku, item.size)"
-                />
-              </div>
-            </div>
-          </UCard>
+          <CheckoutCartItems />
 
           <UCard :ui="{ header: 'px-5 py-3.5', body: 'p-5' }">
             <template #header>
@@ -582,7 +345,6 @@ async function simulatePaymentTimeout() {
                       : 'border-default hover:border-accented'
                   "
                   @click="selectedPayment = method.id"
-                  `
                 >
                   <UIcon :name="method.icon" class="size-5 shrink-0" />
                   <div class="flex flex-col items-start gap-0.5 text-left">
@@ -595,62 +357,15 @@ async function simulatePaymentTimeout() {
           </div>
         </div>
 
-        <UCard class="col-span-4 sticky top-24" :ui="{ header: 'px-5 py-3.5', body: 'p-5' }">
-          <template #header>
-            <h2 class="text-sm font-semibold">Podsumowanie</h2>
-          </template>
-
-          <div class="space-y-3 text-sm">
-            <div class="flex justify-between">
-              <span class="text-muted">Wartość produktów</span>
-              <span>{{ cart.totalPrice.toFixed(2) }} zł</span>
-            </div>
-
-            <div class="flex items-center justify-between">
-              <span class="text-muted">Dostawa</span>
-              <span v-if="shippingCost === 0" class="flex items-center gap-1.5">
-                <UBadge color="success" variant="subtle" size="sm" label="Darmowa" />
-                <span>0.00 zł</span>
-              </span>
-              <span v-else>{{ shippingCost.toFixed(2) }} zł</span>
-            </div>
-
-            <p v-if="shippingCost > 0" class="text-xs text-muted">
-              Brakuje {{ (FREE_SHIPPING_THRESHOLD - cart.totalPrice).toFixed(2) }} zł do darmowej
-              dostawy.
-            </p>
-
-            <div
-              class="flex items-baseline justify-between border-t border-default pt-3 text-base font-bold"
-            >
-              <span>Razem do zapłaty</span>
-              <span class="text-xl">{{ grandTotal.toFixed(2) }} zł</span>
-            </div>
-
-            <UAlert
-              v-if="formError"
-              color="error"
-              variant="subtle"
-              icon="i-lucide-alert-circle"
-              :title="formError"
-            />
-
-            <UButton
-              size="lg"
-              block
-              icon="i-lucide-lock"
-              label="Zamawiam i płacę"
-              :loading="isSubmitting"
-              class="mt-2"
-              @click="submitOrder"
-            />
-
-            <p class="text-center text-xs text-muted">
-              Bezpieczna płatność przez PayU. Realizacja rusza automatycznie po zaksięgowaniu
-              wpłaty.
-            </p>
-          </div>
-        </UCard>
+        <CheckoutSummary
+          :subtotal="cart.totalPrice"
+          :shipping-cost="shippingCost"
+          :free-shipping-threshold="FREE_SHIPPING_THRESHOLD"
+          :grand-total="grandTotal"
+          :form-error="formError"
+          :is-submitting="isSubmitting"
+          @submit="submitOrder"
+        />
       </div>
     </div>
   </div>
