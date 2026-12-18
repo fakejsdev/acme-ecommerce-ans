@@ -32,3 +32,25 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # Finder (MacOS) folder config
 .DS_Store
+
+# .NET
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+*.dll
+*.pdb
+*.exe
+*.nupkg
+*.cache
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Nuxt
+.nuxt/
+.output/
+.nitro/
+.data/
+
