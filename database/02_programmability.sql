@@ -21,8 +21,8 @@ SELECT
     k.id AS kategoria_id,
     k.nazwa AS kategoria,
     COUNT(DISTINCT p.id) AS liczba_produktow,
-    ISNULL(SUM(pz.ilosc), 0) AS sprzedane_sztuki,
-    ISNULL(SUM(pz.ilosc * pz.cena_zakupu), 0.00) AS przychod_brutto,
+    ISNULL(SUM(CASE WHEN z.id IS NOT NULL THEN pz.ilosc ELSE 0 END), 0) AS sprzedane_sztuki,
+    ISNULL(SUM(CASE WHEN z.id IS NOT NULL THEN pz.ilosc * pz.cena_zakupu ELSE 0.00 END), 0.00) AS przychod_brutto,
     CAST(
         CASE
             WHEN (
@@ -31,7 +31,7 @@ SELECT
                 INNER JOIN dbo.Zamowienie z2 ON z2.id = pz2.Zamowienie_id
                 WHERE z2.status NOT IN (N'Anulowane', N'Zwrocone')
             ) = 0 THEN 0
-            ELSE ISNULL(SUM(pz.ilosc * pz.cena_zakupu), 0) * 100.0 / (
+            ELSE ISNULL(SUM(CASE WHEN z.id IS NOT NULL THEN pz.ilosc * pz.cena_zakupu ELSE 0.00 END), 0) * 100.0 / (
                 SELECT SUM(pz2.ilosc * pz2.cena_zakupu)
                 FROM dbo.Pozycja_Zamowienia pz2
                 INNER JOIN dbo.Zamowienie z2 ON z2.id = pz2.Zamowienie_id
