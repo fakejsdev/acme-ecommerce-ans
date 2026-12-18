@@ -32,9 +32,7 @@ async function handleSubmit() {
   }
 
   isSubmitting.value = true;
-  await new Promise((resolve) => setTimeout(resolve, 250));
-
-  const res = auth.register({
+  const res = await auth.register({
     firstName: form.firstName,
     lastName: form.lastName,
     email: form.email,

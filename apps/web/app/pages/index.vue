@@ -1,8 +1,15 @@
 <script setup lang="ts">
-import { mockFeaturedProducts } from '~/mocks/products';
+import type { Product } from "~/types/product";
 
-// WARN: TEST FUNC ONLY, CLEAN UP AFTER DB IMPL (to helper jest tej)
-const products = mockFeaturedProducts;
+const config = useRuntimeConfig();
+const { data: products, status } = useLazyFetch<Product[]>(
+  `${config.public.apiBase}/api/products/featured`,
+  {
+    server: false,
+  },
+);
+
+console.log(products);
 </script>
 
 <template>
@@ -34,8 +41,20 @@ const products = mockFeaturedProducts;
     </section>
 
     <section id="produkty" class="py-12 space-y-5">
-      <div class="grid grid-cols-3 gap-5">
-        <ProductCard v-for="product in mockFeaturedProducts" :key="product.id" :product="product" />
+      <div v-if="status === 'pending' || status === 'idle'" class="grid grid-cols-3 gap-5">
+        <UCard v-for="n in 6" :key="n" :ui="{ body: 'space-y-3' }">
+          <USkeleton class="w-full aspect-4/5 rounded-md" />
+          <USkeleton class="h-5 w-3/4" />
+          <USkeleton class="h-4 w-full" />
+          <div class="flex justify-between pt-2">
+            <USkeleton class="h-5 w-20" />
+            <USkeleton class="h-8 w-24" />
+          </div>
+        </UCard>
+      </div>
+
+      <div v-else class="grid grid-cols-3 gap-5">
+        <ProductCard v-for="product in products" :key="product.id" :product="product" />
       </div>
       <UButton to="/products" variant="outline" size="xl" block label="Zobacz Wszystkie Produkty" />
     </section>

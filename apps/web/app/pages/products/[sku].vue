@@ -1,13 +1,22 @@
 <script setup lang="ts">
 import type { BreadcrumbItem } from "@nuxt/ui";
-import { mockProducts } from "~/mocks/products";
-import type { ProductCategory } from "~/types/product";
+import type { Product, ProductCategory } from "~/types/product";
+
+interface ApiReview {
+  id: number;
+  productId: number;
+  authorEmail: string;
+  rating: number;
+  content: string | null;
+}
 
 const route = useRoute();
+const config = useRuntimeConfig();
 const toast = useToast();
 const cart = useCartStore();
 const auth = useAuthStore();
-const reviewStore = useReviewStore();
+
+const apiBase = config.public.apiBase;
 
 const categoryLabels: Record<ProductCategory, string> = {
   bluzy: "Bluzy",
@@ -20,21 +29,28 @@ const categoryLabels: Record<ProductCategory, string> = {
 
 const sku = computed(() => String(route.params.sku ?? ""));
 
-const product = computed(() =>
-  mockProducts.find((p) => p.sku.toLowerCase() === sku.value.toLowerCase()),
+const { data: product, pending } = await useFetch<Product>(
+  () => `${apiBase}/api/products/${sku.value}`,
 );
 
-const selectedSize = ref<string>("");
+const { data: reviews, refresh: refreshReviews } = await useFetch<ApiReview[]>(
+  () => `${apiBase}/api/products/${sku.value}/reviews`,
+  { default: () => [] },
+);
+
+const { data: categoryProducts } = await useFetch<Product[]>(
+  () => `${apiBase}/api/products?category=${product.value?.category ?? ""}`,
+  {
+    default: () => [],
+    watch: [() => product.value?.category],
+  },
+);
+
 const quantity = ref(1);
 
-watch(
-  product,
-  (p) => {
-    selectedSize.value = p?.sizes[0] ?? "";
-    quantity.value = 1;
-  },
-  { immediate: true },
-);
+watch(sku, () => {
+  quantity.value = 1;
+});
 
 const discountPercent = computed(() => {
   if (!product.value?.oldPrice) return null;
@@ -47,7 +63,7 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => {
     { label: "Sklep", to: "/" },
     { label: "Produkty", to: "/products" },
     {
-      label: categoryLabels[product.value.category],
+      label: categoryLabels[product.value.category] ?? product.value.category,
       to: `/products?category=${product.value.category}`,
     },
     { label: product.value.name },
@@ -56,28 +72,21 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => {
 
 const relatedProducts = computed(() => {
   if (!product.value) return [];
-  return mockProducts
-    .filter((p) => p.category === product.value?.category && p.id !== product.value?.id)
-    .slice(0, 3);
+  return categoryProducts.value.filter((p) => p.sku !== product.value?.sku).slice(0, 3);
 });
 
-const productReviews = computed(() =>
-  product.value ? reviewStore.getByProductId(product.value.id) : [],
-);
-
-const averageRating = computed(() =>
-  product.value ? reviewStore.getAverageRating(product.value.id) : null,
-);
+const averageRating = computed(() => {
+  if (reviews.value.length === 0) return null;
+  const sum = reviews.value.reduce((acc, r) => acc + r.rating, 0);
+  return Number((sum / reviews.value.length).toFixed(1));
+});
 
 const reviewRating = ref(5);
 const reviewContent = ref("");
 const reviewError = ref<string | null>(null);
+const isSubmittingReview = ref(false);
 
-function formatReviewDate(iso: string) {
-  return new Intl.DateTimeFormat("pl-PL", { dateStyle: "medium" }).format(new Date(iso));
-}
-
-function submitReview() {
+async function submitReview() {
   reviewError.value = null;
   if (!product.value || !auth.user) return;
 
@@ -86,23 +95,32 @@ function submitReview() {
     return;
   }
 
-  reviewStore.addReview({
-    productId: product.value.id,
-    authorName: auth.fullName,
-    authorEmail: auth.user.email,
-    rating: reviewRating.value,
-    content: reviewContent.value,
-  });
+  isSubmittingReview.value = true;
+  try {
+    await $fetch(`${apiBase}/api/products/${product.value.sku}/reviews`, {
+      method: "POST",
+      body: {
+        rating: reviewRating.value,
+        content: reviewContent.value.trim(),
+        userId: auth.user.id,
+      },
+    });
 
-  reviewContent.value = "";
-  reviewRating.value = 5;
+    reviewContent.value = "";
+    reviewRating.value = 5;
+    await refreshReviews();
 
-  toast.add({
-    title: "Opinia dodana",
-    description: "Dziękujemy za ocenę produktu!",
-    icon: "i-lucide-star",
-    color: "success",
-  });
+    toast.add({
+      title: "Opinia dodana",
+      description: "Zapisano w bazie ACME_Shop!",
+      icon: "i-lucide-star",
+      color: "success",
+    });
+  } catch {
+    reviewError.value = "Nie udało się zapisać opinii. Sprawdź czy ACME.Core działa.";
+  } finally {
+    isSubmittingReview.value = false;
+  }
 }
 
 function decrementQuantity() {
@@ -118,11 +136,11 @@ function incrementQuantity() {
 function addToCart() {
   if (!product.value || product.value.stock === 0) return;
 
-  cart.addItem(product.value, selectedSize.value, quantity.value);
+  cart.addItem(product.value, product.value.size, quantity.value);
 
   toast.add({
     title: "Dodano do koszyka",
-    description: `${product.value.name} (${selectedSize.value}) × ${quantity.value}`,
+    description: `${product.value.name} (${product.value.size}) × ${quantity.value}`,
     icon: "i-lucide-shopping-cart",
     color: "success",
   });
@@ -130,7 +148,9 @@ function addToCart() {
 </script>
 
 <template>
-  <div v-if="product" class="space-y-12">
+  <div v-if="pending" class="py-24 text-center text-sm text-muted">Ładowanie produktu...</div>
+
+  <div v-else-if="product" class="space-y-12">
     <UBreadcrumb :items="breadcrumbs" />
 
     <div class="grid grid-cols-2 gap-12 items-start">
@@ -148,7 +168,10 @@ function addToCart() {
       <div class="flex flex-col gap-6">
         <div class="space-y-2">
           <div class="flex items-center gap-3">
-            <UBadge variant="subtle" :label="categoryLabels[product.category]" />
+            <UBadge
+              variant="subtle"
+              :label="categoryLabels[product.category] ?? product.category"
+            />
             <span class="text-xs font-mono text-muted">SKU: {{ product.sku }}</span>
           </div>
 
@@ -166,8 +189,7 @@ function addToCart() {
             </div>
             <span class="font-medium">{{ averageRating }}</span>
             <a href="#opinie" class="text-muted hover:underline">
-              ({{ productReviews.length }}
-              {{ productReviews.length === 1 ? "opinia" : "opinii" }})
+              ({{ reviews.length }} {{ reviews.length === 1 ? "opinia" : "opinii" }})
             </a>
           </div>
 
@@ -189,18 +211,26 @@ function addToCart() {
         </div>
 
         <div class="space-y-2">
-          <span class="text-sm font-medium">Rozmiar</span>
+          <span class="text-sm font-medium">Dostępne warianty / rozmiary</span>
           <div class="flex flex-wrap gap-2">
-            <UButton
-              v-for="size in product.sizes"
-              :key="size"
-              :label="size"
-              :variant="selectedSize === size ? 'solid' : 'outline'"
-              :color="selectedSize === size ? 'primary' : 'neutral'"
-              size="md"
-              class="min-w-12 justify-center"
-              @click="selectedSize = size"
-            />
+            <template v-if="product.variants && product.variants.length > 0">
+              <UButton
+                v-for="variant in product.variants"
+                :key="variant.sku"
+                :to="`/products/${variant.sku}`"
+                :label="
+                  variant.size === 'ONE SIZE'
+                    ? `${variant.color} • ${variant.price.toFixed(0)} zł`
+                    : `${variant.size} • ${variant.color}`
+                "
+                :disabled="variant.stock === 0"
+                :variant="variant.sku === product.sku ? 'solid' : 'outline'"
+                :color="variant.sku === product.sku ? 'primary' : 'neutral'"
+                size="md"
+                class="min-w-12 justify-center"
+              />
+            </template>
+            <UButton v-else :label="product.size" variant="solid" color="primary" size="md" />
           </div>
         </div>
 
@@ -270,7 +300,7 @@ function addToCart() {
       <div class="flex items-center justify-between">
         <div class="flex items-center gap-3">
           <h2 class="text-xl font-bold tracking-tight">Opinie klientów</h2>
-          <UBadge variant="subtle" size="md" :label="`${productReviews.length}`" />
+          <UBadge variant="subtle" size="md" :label="`${reviews.length}`" />
         </div>
         <div v-if="averageRating" class="flex items-center gap-2 text-sm">
           <span class="font-semibold">{{ averageRating }} / 5</span>
@@ -332,25 +362,28 @@ function addToCart() {
                 :title="reviewError"
               />
 
-              <UButton type="submit" block icon="i-lucide-send" label="Opublikuj opinię" />
+              <UButton
+                type="submit"
+                block
+                icon="i-lucide-send"
+                label="Opublikuj opinię"
+                :loading="isSubmittingReview"
+              />
             </form>
           </UCard>
         </div>
 
         <div class="col-span-7 space-y-3">
           <div
-            v-if="productReviews.length === 0"
+            v-if="reviews.length === 0"
             class="rounded-xl border border-dashed border-default p-10 text-center text-sm text-muted"
           >
             Ten produkt nie ma jeszcze opinii. Bądź pierwszą osobą, która go oceni!
           </div>
 
-          <UCard v-for="review in productReviews" :key="review.id" :ui="{ body: 'p-4 space-y-2' }">
+          <UCard v-for="review in reviews" :key="review.id" :ui="{ body: 'p-4 space-y-2' }">
             <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <span class="text-sm font-semibold">{{ review.authorName }}</span>
-                <span class="text-xs text-muted">• {{ formatReviewDate(review.createdAt) }}</span>
-              </div>
+              <span class="text-sm font-semibold">{{ review.authorEmail }}</span>
 
               <div class="flex items-center gap-0.5 text-amber-500">
                 <UIcon
@@ -363,7 +396,9 @@ function addToCart() {
               </div>
             </div>
 
-            <p class="text-sm text-muted leading-relaxed">{{ review.content }}</p>
+            <p v-if="review.content" class="text-sm text-muted leading-relaxed">
+              {{ review.content }}
+            </p>
           </UCard>
         </div>
       </div>

@@ -2,8 +2,43 @@
 import type { ConsoleLevel, ConsoleSource } from "~/stores/console";
 
 const consoleStore = useConsoleStore();
+const config = useRuntimeConfig();
 const scrollContainerRef = ref<HTMLElement | null>(null);
 const selectedSource = ref<ConsoleSource | "ALL">("ALL");
+const isConnected = ref(false);
+
+let eventSource: EventSource | null = null;
+
+onMounted(() => {
+  eventSource = new EventSource(`${config.public.apiBase}/api/trace/stream`);
+
+  eventSource.onopen = () => {
+    isConnected.value = true;
+  };
+
+  eventSource.onerror = () => {
+    isConnected.value = false;
+  };
+
+  eventSource.onmessage = (event) => {
+    try {
+      const data = JSON.parse(event.data) as {
+        source: ConsoleSource;
+        message: string;
+        level?: ConsoleLevel;
+        detail?: string;
+      };
+      consoleStore.log(data.source, data.message, {
+        level: data.level,
+        detail: data.detail,
+      });
+    } catch {}
+  };
+});
+
+onBeforeUnmount(() => {
+  eventSource?.close();
+});
 
 const filterSources: (ConsoleSource | "ALL")[] = [
   "ALL",
@@ -55,7 +90,6 @@ watch(
 
 <template>
   <div class="fixed bottom-4 left-4 z-50">
-    <!-- Zwinięty przycisk w lewym dolnym rogu -->
     <button
       v-if="!consoleStore.isOpen"
       type="button"
@@ -64,9 +98,13 @@ watch(
     >
       <span class="relative flex h-2 w-2">
         <span
+          v-if="isConnected"
           class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"
         />
-        <span class="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+        <span
+          class="relative inline-flex h-2 w-2 rounded-full"
+          :class="isConnected ? 'bg-emerald-500' : 'bg-amber-500'"
+        />
       </span>
       <span>ACME Trace</span>
       <span class="rounded-full bg-zinc-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
@@ -74,21 +112,24 @@ watch(
       </span>
     </button>
 
-    <!-- Rozwinięta konsola -->
     <div
       v-else
       class="flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 text-zinc-100 shadow-2xl transition-all"
-      :class="consoleStore.isExpanded ? 'h-[460px] w-[720px]' : 'h-80 w-[520px]'"
+      :class="consoleStore.isExpanded ? 'h-115 w-180' : 'h-80 w-130'"
     >
-      <!-- Pasek tytułowy -->
       <div
         class="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/90 px-3 py-2"
       >
         <div class="flex items-center gap-2 font-mono text-xs font-semibold">
-          <span class="h-2 w-2 rounded-full bg-emerald-500" />
+          <span
+            class="h-2 w-2 rounded-full"
+            :class="isConnected ? 'bg-emerald-500' : 'bg-amber-500'"
+          />
           <span>ACME Backend Trace</span>
           <span class="text-[10px] font-normal text-zinc-400">
-            ({{ filteredEntries.length }}/{{ consoleStore.entries.length }})
+            {{ isConnected ? "SSE live" : "offline" }} • ({{ filteredEntries.length }}/{{
+              consoleStore.entries.length
+            }})
           </span>
         </div>
 
@@ -123,7 +164,6 @@ watch(
         </div>
       </div>
 
-      <!-- Filtry źródeł -->
       <div
         class="flex items-center gap-1 overflow-x-auto border-b border-zinc-800/80 bg-zinc-900/40 px-2.5 py-1.5"
       >
@@ -143,7 +183,6 @@ watch(
         </button>
       </div>
 
-      <!-- Scrollowalna lista logów -->
       <div
         ref="scrollContainerRef"
         class="flex-1 overflow-y-auto p-3 font-mono text-xs space-y-1.5"
@@ -168,7 +207,7 @@ watch(
             {{ entry.source }}
           </span>
           <div class="min-w-0 flex-1">
-            <p class="break-words" :class="levelTextClass[entry.level]">
+            <p class="wrap-break-word" :class="levelTextClass[entry.level]">
               {{ entry.message }}
             </p>
             <p v-if="entry.detail" class="break-all text-[11px] text-zinc-500">

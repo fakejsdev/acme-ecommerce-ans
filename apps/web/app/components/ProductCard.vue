@@ -11,7 +11,7 @@ const toast = useToast();
 function handleAddToCart() {
   if (props.product.stock === 0) return;
 
-  const defaultSize = props.product.sizes[0] ?? "ONE SIZE";
+  const defaultSize = props.product.size ?? "ONE SIZE";
   cart.addItem(props.product, defaultSize, 1);
 
   toast.add({

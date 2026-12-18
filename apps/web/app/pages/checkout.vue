@@ -1,7 +1,6 @@
 <script setup lang="ts">
 const cart = useCartStore();
 const orderStore = useOrderStore();
-const consoleStore = useConsoleStore();
 const toast = useToast();
 
 const FREE_SHIPPING_THRESHOLD = 300;
@@ -38,19 +37,21 @@ const paymentMethods = [
 type PaymentId = (typeof paymentMethods)[number]["id"];
 
 interface SubmittedOrder {
+  id: number;
   orderNumber: string;
   email: string;
   total: number;
   itemsCount: number;
   shippingLabel: string;
   paymentLabel: string;
-  status: "pending_payment" | "paid";
+  status: "pending_payment" | "paid" | "timed_out";
 }
 
 const selectedShipping = ref<ShippingId>("inpost");
 const selectedPayment = ref<PaymentId>("payu-blik");
 const isSubmitting = ref(false);
 const isSimulatingPayment = ref(false);
+const isSimulatingTimeout = ref(false);
 const submittedOrder = ref<SubmittedOrder | null>(null);
 const formError = ref<string | null>(null);
 
@@ -107,88 +108,92 @@ async function submitOrder() {
   }
 
   isSubmitting.value = true;
+  const itemsCountSnapshot = cart.totalCount;
 
-  // Mock wywołania POST /api/orders ACME.Core + Outbox + Saga
-  consoleStore.log("CORE", "POST /api/orders → walidacja koszyka i start transakcji");
-  await new Promise((resolve) => setTimeout(resolve, 500));
-
-  const created = orderStore.createOrder({
-    items: cart.items,
-    address: {
-      firstName: form.firstName.trim(),
-      lastName: form.lastName.trim(),
+  try {
+    const created = await orderStore.createOrder({
       email: form.email.trim(),
-      phone: form.phone.trim(),
       street: form.street.trim(),
       postalCode: form.postalCode.trim(),
       city: form.city.trim(),
-    },
-    shippingLabel: currentShipping.value.label,
-    shippingCost: shippingCost.value,
-    paymentLabel: currentPayment.value.label,
-  });
+      shippingMethod: selectedShipping.value,
+      paymentMethod: selectedPayment.value,
+    });
 
-  consoleStore.log("SQL", `INSERT Orders (${created.orderNumber}) + OrderItems + OutboxMessages`, {
-    level: "success",
-    detail: `1 atomowa transakcja MSSQL • ${created.items.length} poz. • ${created.total.toFixed(2)} zł`,
-  });
-  consoleStore.log("OUTBOX", `Published OrderCreatedEvent (${created.orderNumber}) → RabbitMQ`);
-  consoleStore.log("SAGA", `OrderSagaState[${created.orderNumber}]: Initial → AwaitingPayment`, {
-    detail: "Zaplanowano timeout płatności: 15 min",
-  });
-  consoleStore.log("WORKER", `POST PayU /api/v2_1/orders → utworzono link płatności`, {
-    detail: `Metoda: ${created.paymentLabel}`,
-  });
+    submittedOrder.value = {
+      id: created.id,
+      orderNumber: created.orderNumber,
+      email: form.email.trim(),
+      total: created.total,
+      itemsCount: itemsCountSnapshot,
+      shippingLabel: currentShipping.value.label,
+      paymentLabel: currentPayment.value.label,
+      status: "pending_payment",
+    };
 
-  submittedOrder.value = {
-    orderNumber: created.orderNumber,
-    email: created.address.email,
-    total: created.total,
-    itemsCount: cart.totalCount,
-    shippingLabel: created.shippingLabel,
-    paymentLabel: created.paymentLabel,
-    status: "pending_payment",
-  };
-
-  cart.clear();
-  isSubmitting.value = false;
-
-  toast.add({
-    title: "Zamówienie utworzone",
-    description: `Numer zamówienia: ${submittedOrder.value.orderNumber}`,
-    icon: "i-lucide-check-circle",
-    color: "success",
-  });
+    toast.add({
+      title: "Zamówienie utworzone",
+      description: `Numer zamówienia: ${created.orderNumber}`,
+      icon: "i-lucide-check-circle",
+      color: "success",
+    });
+  } catch (err: unknown) {
+    formError.value =
+      (err as { data?: { message?: string } })?.data?.message ??
+      "Nie udało się utworzyć zamówienia. Sprawdź czy ACME.Core działa.";
+  } finally {
+    isSubmitting.value = false;
+  }
 }
 
 async function simulatePayuWebhook() {
-  if (!submittedOrder.value || submittedOrder.value.status === "paid") return;
+  if (!submittedOrder.value || submittedOrder.value.status !== "pending_payment") return;
 
   isSimulatingPayment.value = true;
-  const orderNo = submittedOrder.value.orderNumber;
-  consoleStore.log("PAYU", `POST /webhooks/payment (${orderNo}) • status: COMPLETED`);
-  await new Promise((resolve) => setTimeout(resolve, 600));
-  orderStore.updateStatus(orderNo, "paid");
-  submittedOrder.value.status = "paid";
-  isSimulatingPayment.value = false;
+  try {
+    await orderStore.payOrder(submittedOrder.value.id);
+    submittedOrder.value.status = "paid";
 
-  consoleStore.log("SAGA", `OrderSagaState[${orderNo}]: AwaitingPayment → Paid`, {
-    level: "success",
-  });
-  consoleStore.log("SQL", `UPDATE Orders SET Status = 'Paid' WHERE OrderNumber = '${orderNo}'`, {
-    detail: "MassTransit SQL Consumer (ACME.Core)",
-  });
-  consoleStore.log("SES", `Wysłano potwierdzenie email na ${submittedOrder.value.email}`, {
-    level: "success",
-    detail: "ACME.Worker → AWS SES",
-  });
+    toast.add({
+      title: "Płatność potwierdzona",
+      description: "Zamówienie zostało opłacone i przekazane do realizacji.",
+      icon: "i-lucide-badge-check",
+      color: "success",
+    });
+  } catch {
+    toast.add({
+      title: "Błąd płatności",
+      description: "Nie udało się potwierdzić płatności.",
+      color: "error",
+    });
+  } finally {
+    isSimulatingPayment.value = false;
+  }
+}
 
-  toast.add({
-    title: "Płatność potwierdzona",
-    description: "Webhook PayU zaksięgował wpłatę — zamówienie przekazane do realizacji.",
-    icon: "i-lucide-badge-check",
-    color: "success",
-  });
+async function simulatePaymentTimeout() {
+  if (!submittedOrder.value || submittedOrder.value.status !== "pending_payment") return;
+
+  isSimulatingTimeout.value = true;
+  try {
+    await orderStore.timeoutOrder(submittedOrder.value.id);
+    submittedOrder.value.status = "timed_out";
+
+    toast.add({
+      title: "Timeout płatności",
+      description: "Przekroczono limit 15 min. Zamówienie zostało anulowane.",
+      icon: "i-lucide-timer-off",
+      color: "error",
+    });
+  } catch {
+    toast.add({
+      title: "Błąd",
+      description: "Nie udało się zasymulować timeoutu płatności.",
+      color: "error",
+    });
+  } finally {
+    isSimulatingTimeout.value = false;
+  }
 }
 </script>
 
@@ -202,11 +207,19 @@ async function simulatePayuWebhook() {
             :class="
               submittedOrder.status === 'paid'
                 ? 'bg-success/10 text-success'
-                : 'bg-warning/10 text-warning'
+                : submittedOrder.status === 'timed_out'
+                  ? 'bg-error/10 text-error'
+                  : 'bg-warning/10 text-warning'
             "
           >
             <UIcon
-              :name="submittedOrder.status === 'paid' ? 'i-lucide-check' : 'i-lucide-clock'"
+              :name="
+                submittedOrder.status === 'paid'
+                  ? 'i-lucide-check'
+                  : submittedOrder.status === 'timed_out'
+                    ? 'i-lucide-timer-off'
+                    : 'i-lucide-clock'
+              "
               class="size-6"
             />
           </div>
@@ -216,7 +229,9 @@ async function simulatePayuWebhook() {
               {{
                 submittedOrder.status === "paid"
                   ? "Płatność potwierdzona!"
-                  : "Oczekiwanie na płatność"
+                  : submittedOrder.status === "timed_out"
+                    ? "Płatność wygasła (timeout)"
+                    : "Oczekiwanie na płatność"
               }}
             </h1>
             <p class="text-sm text-muted">
@@ -228,13 +243,21 @@ async function simulatePayuWebhook() {
           </div>
 
           <UBadge
-            :color="submittedOrder.status === 'paid' ? 'success' : 'warning'"
+            :color="
+              submittedOrder.status === 'paid'
+                ? 'success'
+                : submittedOrder.status === 'timed_out'
+                  ? 'error'
+                  : 'warning'
+            "
             variant="subtle"
             size="lg"
             :label="
               submittedOrder.status === 'paid'
                 ? 'Status: Opłacone — w realizacji'
-                : 'Status: Oczekuje na płatność PayU'
+                : submittedOrder.status === 'timed_out'
+                  ? 'Status: Anulowane (timeout płatności)'
+                  : 'Status: Oczekuje na płatność PayU'
             "
           />
         </div>
@@ -248,10 +271,22 @@ async function simulatePayuWebhook() {
           </div>
           <div
             class="flex flex-col items-center gap-1.5 font-medium"
-            :class="submittedOrder.status === 'paid' ? 'text-success' : 'text-warning'"
+            :class="
+              submittedOrder.status === 'paid'
+                ? 'text-success'
+                : submittedOrder.status === 'timed_out'
+                  ? 'text-error'
+                  : 'text-warning'
+            "
           >
             <UIcon
-              :name="submittedOrder.status === 'paid' ? 'i-lucide-check-circle' : 'i-lucide-clock'"
+              :name="
+                submittedOrder.status === 'paid'
+                  ? 'i-lucide-check-circle'
+                  : submittedOrder.status === 'timed_out'
+                    ? 'i-lucide-x-circle'
+                    : 'i-lucide-clock'
+              "
               class="size-4"
             />
             <span>2. Płatność PayU</span>
@@ -297,7 +332,20 @@ async function simulatePayuWebhook() {
             icon="i-lucide-credit-card"
             label="Symuluj opłacenie PayU"
             :loading="isSimulatingPayment"
+            :disabled="isSimulatingTimeout"
             @click="simulatePayuWebhook"
+          />
+          <UButton
+            v-if="submittedOrder.status === 'pending_payment'"
+            size="md"
+            variant="outline"
+            color="error"
+            block
+            icon="i-lucide-timer-off"
+            label="Symuluj timeout płatności (15 min)"
+            :loading="isSimulatingTimeout"
+            :disabled="isSimulatingPayment"
+            @click="simulatePaymentTimeout"
           />
           <div class="grid grid-cols-2 gap-2">
             <UButton to="/orders" variant="outline" color="neutral" block label="Moje zamówienia" />

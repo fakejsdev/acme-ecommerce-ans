@@ -1,101 +1,90 @@
 <script setup lang="ts">
-import { mockProducts } from '~/mocks/products';
-import type { ProductCategory } from '~/types/product';
+import type { Product, ProductCategory } from "~/types/product";
 
-const MAX_PRICE = Math.ceil(Math.max(...mockProducts.map((p) => p.price)) / 50) * 50;
+const MAX_PRICE = 650;
 
+const config = useRuntimeConfig();
 const route = useRoute();
 const router = useRouter();
 
-const sortBy = ref<'default' | 'price-asc' | 'price-desc'>('default');
+const apiBase = config.public.apiBase;
+
+const sortBy = ref<"default" | "price-asc" | "price-desc">("default");
 const priceRange = ref<[number, number]>([0, MAX_PRICE]);
 
-// todo: impl real db nie mockup
-
-const categoryOptions: { label: string; value: ProductCategory | 'all' }[] = [
-  { label: 'Wszystkie', value: 'all' },
-  { label: 'Bluzy', value: 'bluzy' },
-  { label: 'T-shirty', value: 't-shirty' },
-  { label: 'Spodnie', value: 'spodnie' },
-  { label: 'Kurtki', value: 'kurtki' },
-  { label: 'Buty', value: 'buty' },
-  { label: 'Akcesoria', value: 'akcesoria' },
+const categoryOptions: { label: string; value: ProductCategory | "all" }[] = [
+  { label: "Wszystkie", value: "all" },
+  { label: "Bluzy", value: "bluzy" },
+  { label: "T-shirty", value: "t-shirty" },
+  { label: "Spodnie", value: "spodnie" },
+  { label: "Kurtki", value: "kurtki" },
+  { label: "Buty", value: "buty" },
+  { label: "Akcesoria", value: "akcesoria" },
 ];
 
 const categoryLabels: Record<ProductCategory, string> = {
-  bluzy: 'Bluzy',
-  't-shirty': 'T-shirty',
-  spodnie: 'Spodnie',
-  kurtki: 'Kurtki',
-  buty: 'Buty',
-  akcesoria: 'Akcesoria',
+  bluzy: "Bluzy",
+  "t-shirty": "T-shirty",
+  spodnie: "Spodnie",
+  kurtki: "Kurtki",
+  buty: "Buty",
+  akcesoria: "Akcesoria",
 };
 
-const activeCategory = computed<ProductCategory | 'all'>(() => {
+const activeCategory = computed<ProductCategory | "all">(() => {
   const cat = route.query.category as ProductCategory | undefined;
-  return cat && cat in categoryLabels ? cat : 'all';
+  return cat && cat in categoryLabels ? cat : "all";
 });
-
-const onlyPromo = computed(() => route.query.promo === 'true');
 
 const hasActiveFilters = computed(
   () =>
-    activeCategory.value !== 'all' ||
-    onlyPromo.value ||
+    activeCategory.value !== "all" ||
     priceRange.value[0] > 0 ||
-    priceRange.value[1] < MAX_PRICE,
+    priceRange.value[1] < MAX_PRICE ||
+    sortBy.value !== "default",
 );
 
 const pageTitle = computed(() => {
-  if (activeCategory.value !== 'all') {
-    return onlyPromo.value
-      ? `${categoryLabels[activeCategory.value]} — Promocje`
-      : categoryLabels[activeCategory.value];
+  if (activeCategory.value !== "all") {
+    return categoryLabels[activeCategory.value];
   }
-  if (onlyPromo.value) return 'Promocje';
-  return 'Wszystkie produkty';
+  return "Wszystkie produkty";
 });
 
 const sortOptions = [
-  { label: 'Polecane', value: 'default' },
-  { label: 'Cena: rosnąco', value: 'price-asc' },
-  { label: 'Cena: malejąco', value: 'price-desc' },
+  { label: "Polecane", value: "default" },
+  { label: "Cena: rosnąco", value: "price-asc" },
+  { label: "Cena: malejąco", value: "price-desc" },
 ];
 
-function selectCategory(category: ProductCategory | 'all') {
-  const query: Record<string, string> = {};
-  if (category !== 'all') query.category = category;
-  if (onlyPromo.value) query.promo = 'true';
-  router.push({ path: '/products', query });
-}
+const queryParams = computed(() => {
+  const params: Record<string, string | number> = {};
+  if (activeCategory.value !== "all") params.category = activeCategory.value;
+  if (priceRange.value[0] > 0) params.minPrice = priceRange.value[0];
+  if (priceRange.value[1] < MAX_PRICE) params.maxPrice = priceRange.value[1];
+  if (sortBy.value !== "default") params.sort = sortBy.value;
+  return params;
+});
 
-function togglePromo() {
+const { data: products, status } = useLazyFetch<Product[]>(`${apiBase}/api/products`, {
+  query: queryParams,
+  server: false,
+  default: () => [],
+});
+
+const isLoading = computed(() => status.value === "pending" || status.value === "idle");
+
+function selectCategory(category: ProductCategory | "all") {
   const query: Record<string, string> = {};
-  if (activeCategory.value !== 'all') query.category = activeCategory.value;
-  if (!onlyPromo.value) query.promo = 'true';
-  router.push({ path: '/products', query });
+  if (category !== "all") query.category = category;
+  router.push({ path: "/products", query });
 }
 
 function resetFilters() {
   priceRange.value = [0, MAX_PRICE];
-  sortBy.value = 'default';
-  router.push({ path: '/products' });
+  sortBy.value = "default";
+  router.push({ path: "/products" });
 }
-
-const filteredProducts = computed(() => {
-  const [minPrice, maxPrice] = priceRange.value;
-
-  const list = mockProducts.filter((p) => {
-    if (activeCategory.value !== 'all' && p.category !== activeCategory.value) return false;
-    if (onlyPromo.value && !p.oldPrice) return false;
-    if (p.price < minPrice || p.price > maxPrice) return false;
-    return true;
-  });
-
-  if (sortBy.value === 'price-asc') return [...list].sort((a, b) => a.price - b.price);
-  if (sortBy.value === 'price-desc') return [...list].sort((a, b) => b.price - a.price);
-  return list;
-});
 </script>
 
 <template>
@@ -103,7 +92,7 @@ const filteredProducts = computed(() => {
     <div class="flex items-center justify-between gap-4">
       <div class="flex items-center gap-3">
         <h1 class="text-3xl font-bold tracking-tight">{{ pageTitle }}</h1>
-        <UBadge variant="subtle" size="lg" :label="`${filteredProducts.length} szt.`" />
+        <UBadge v-if="!isLoading" variant="subtle" size="lg" :label="`${products.length} szt.`" />
       </div>
 
       <div class="flex items-center gap-3">
@@ -132,18 +121,6 @@ const filteredProducts = computed(() => {
           class="rounded-full"
           @click="selectCategory(cat.value)"
         />
-
-        <span class="mx-1 h-5 w-px bg-accented" />
-
-        <UButton
-          size="sm"
-          icon="i-lucide-percent"
-          :variant="onlyPromo ? 'solid' : 'outline'"
-          :color="onlyPromo ? 'primary' : 'neutral'"
-          label="Promocje"
-          class="rounded-full"
-          @click="togglePromo"
-        />
       </div>
 
       <div class="flex items-center gap-4 shrink-0 w-72">
@@ -154,8 +131,20 @@ const filteredProducts = computed(() => {
       </div>
     </div>
 
-    <div v-if="filteredProducts.length > 0" class="grid grid-cols-3 gap-5">
-      <ProductCard v-for="product in filteredProducts" :key="product.id" :product="product" />
+    <div v-if="isLoading" class="grid grid-cols-3 gap-5">
+      <UCard v-for="n in 9" :key="n" :ui="{ body: 'space-y-3' }">
+        <USkeleton class="w-full aspect-4/5 rounded-md" />
+        <USkeleton class="h-5 w-3/4" />
+        <USkeleton class="h-4 w-full" />
+        <div class="flex justify-between pt-2">
+          <USkeleton class="h-5 w-20" />
+          <USkeleton class="h-8 w-24" />
+        </div>
+      </UCard>
+    </div>
+
+    <div v-else-if="products.length > 0" class="grid grid-cols-3 gap-5">
+      <ProductCard v-for="product in products" :key="product.id" :product="product" />
     </div>
 
     <div

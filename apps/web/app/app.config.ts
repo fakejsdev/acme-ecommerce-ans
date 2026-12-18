@@ -1,56 +1,56 @@
 export default defineAppConfig({
   ui: {
     colors: {
-      neutral: 'neutral',
+      neutral: "neutral",
     },
     input: {
       defaultVariants: {
-        variant: 'subtle',
+        variant: "subtle",
       },
     },
     select: {
       defaultVariants: {
-        variant: 'subtle',
+        variant: "subtle",
       },
     },
     textarea: {
       defaultVariants: {
-        variant: 'subtle',
+        variant: "subtle",
       },
     },
     selectMenu: {
       defaultVariants: {
-        variant: 'subtle',
+        variant: "subtle",
       },
     },
     inputMenu: {
       defaultVariants: {
-        variant: 'subtle',
+        variant: "subtle",
       },
     },
     inputNumber: {
       defaultVariants: {
-        variant: 'subtle',
+        variant: "subtle",
       },
     },
     inputTags: {
       defaultVariants: {
-        variant: 'subtle',
+        variant: "subtle",
       },
     },
     inputDate: {
       defaultVariants: {
-        variant: 'subtle',
+        variant: "subtle",
       },
     },
     inputTime: {
       defaultVariants: {
-        variant: 'subtle',
+        variant: "subtle",
       },
     },
     pinInput: {
       defaultVariants: {
-        variant: 'subtle',
+        variant: "subtle",
       },
     },
   },

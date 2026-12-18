@@ -1,11 +1,13 @@
 import type { CartItem } from "~/types/cart";
 import type { Product } from "~/types/product";
 
-const STORAGE_KEY = "21947_ANS_CART";
-
 export const useCartStore = defineStore("cart", () => {
+  const config = useRuntimeConfig();
+  const apiBase = config.public.apiBase;
+
   const items = ref<CartItem[]>([]);
   const isOpen = ref(false);
+  const isLoading = ref(false);
 
   const totalCount = computed(() => items.value.reduce((sum, item) => sum + item.quantity, 0));
 
@@ -13,26 +15,28 @@ export const useCartStore = defineStore("cart", () => {
     items.value.reduce((sum, item) => sum + item.product.price * item.quantity, 0),
   );
 
-  function save() {
-    if (!import.meta.client) return;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items.value));
+  function cloneSnapshot(): CartItem[] {
+    return items.value.map((i) => ({ ...i }));
   }
 
-  function load() {
+  async function load() {
     if (!import.meta.client) return;
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
+    isLoading.value = true;
     try {
-      items.value = JSON.parse(raw) as CartItem[];
+      const data = await $fetch<CartItem[]>(`${apiBase}/api/cart`, {
+        credentials: "include",
+      });
+      items.value = data;
     } catch {
-      items.value = [];
+    } finally {
+      isLoading.value = false;
     }
   }
 
-  function addItem(product: Product, size: string, quantity = 1) {
-    const consoleStore = useConsoleStore();
-    const existing = items.value.find((i) => i.product.sku === product.sku && i.size === size);
+  async function addItem(product: Product, size: string, quantity = 1) {
+    const snapshot = cloneSnapshot();
 
+    const existing = items.value.find((i) => i.product.sku === product.sku && i.size === size);
     if (existing) {
       existing.quantity = Math.min(existing.quantity + quantity, product.stock);
     } else {
@@ -43,41 +47,78 @@ export const useCartStore = defineStore("cart", () => {
       });
     }
 
-    save();
-    consoleStore.log("REDIS", `HSET cart:${STORAGE_KEY} ${product.sku}:${size} +${quantity}`, {
-      detail: `TTL 7d • razem w koszyku: ${totalCount.value} szt. (${totalPrice.value.toFixed(2)} zł)`,
-    });
+    try {
+      await $fetch(`${apiBase}/api/cart/items`, {
+        method: "POST",
+        credentials: "include",
+        body: { sku: product.sku, quantity },
+      });
+    } catch {
+      items.value = snapshot;
+      useToast().add({
+        title: "Błąd zapisu koszyka",
+        description: "Cofnięto zmianę (rollback). Sprawdź połączenie z ACME.Core.",
+        color: "error",
+      });
+    }
   }
 
-  function updateQuantity(sku: string, size: string, quantity: number) {
+  async function updateQuantity(sku: string, size: string, quantity: number) {
     if (quantity <= 0) {
-      removeItem(sku, size);
+      await removeItem(sku, size);
       return;
     }
 
     const item = items.value.find((i) => i.product.sku === sku && i.size === size);
     if (!item) return;
 
-    item.quantity = Math.min(quantity, item.product.stock);
-    save();
-    useConsoleStore().log("REDIS", `HSET cart:${STORAGE_KEY} ${sku}:${size} = ${item.quantity}`);
+    const snapshot = cloneSnapshot();
+    const clamped = Math.min(quantity, item.product.stock);
+    item.quantity = clamped;
+
+    try {
+      await $fetch(`${apiBase}/api/cart/items/${encodeURIComponent(sku)}`, {
+        method: "PUT",
+        credentials: "include",
+        body: { quantity: clamped },
+      });
+    } catch {
+      items.value = snapshot;
+    }
   }
 
-  function removeItem(sku: string, size: string) {
+  async function removeItem(sku: string, size: string) {
+    const snapshot = cloneSnapshot();
     items.value = items.value.filter((i) => !(i.product.sku === sku && i.size === size));
-    save();
-    useConsoleStore().log("REDIS", `HDEL cart:${STORAGE_KEY} ${sku}:${size}`, { level: "warn" });
+
+    try {
+      await $fetch(`${apiBase}/api/cart/items/${encodeURIComponent(sku)}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+    } catch {
+      items.value = snapshot;
+    }
   }
 
-  function clear() {
+  async function clear() {
+    const snapshot = cloneSnapshot();
     items.value = [];
-    save();
-    useConsoleStore().log("REDIS", `DEL cart:${STORAGE_KEY}`, { level: "warn" });
+
+    try {
+      await $fetch(`${apiBase}/api/cart`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+    } catch {
+      items.value = snapshot;
+    }
   }
 
   return {
     items,
     isOpen,
+    isLoading,
     totalCount,
     totalPrice,
     load,

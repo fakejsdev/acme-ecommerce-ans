@@ -1,11 +1,17 @@
-export type OrderStatus = "pending_payment" | "paid" | "processing" | "shipped" | "cancelled";
+export type OrderStatus =
+  | "Oczekuje_na_platnosc"
+  | "Oplacone"
+  | "W_realizacji"
+  | "Wyslane"
+  | "Dostarczone"
+  | "Anulowane"
+  | "Zwrocone";
 
-export type RmaStatus = "reported" | "approved" | "rejected";
+export type RmaStatus = "Zgloszony" | "W_weryfikacji" | "Zaakceptowany" | "Odrzucony";
 
-export interface OrderReturn {
+export interface OrderRma {
   status: RmaStatus;
   reason: string;
-  createdAt: string;
 }
 
 export interface OrderItem {
@@ -17,27 +23,26 @@ export interface OrderItem {
   imageUrl: string;
 }
 
-export interface OrderAddress {
-  firstName: string;
-  lastName: string;
-  email: string;
-  phone: string;
-  street: string;
-  postalCode: string;
-  city: string;
-}
-
 export interface Order {
+  id: number;
   orderNumber: string;
   createdAt: string;
   status: OrderStatus;
-  items: OrderItem[];
-  address: OrderAddress;
-  shippingLabel: string;
-  shippingCost: number;
-  trackingNumber?: string;
-  paymentLabel: string;
-  subtotal: number;
   total: number;
-  rma?: OrderReturn;
+  courier: string;
+  trackingNumber?: string | null;
+  street: string;
+  postalCode: string;
+  city: string;
+  items: OrderItem[];
+  rma?: OrderRma | null;
+}
+
+export interface CreateOrderPayload {
+  email: string;
+  street: string;
+  postalCode: string;
+  city: string;
+  shippingMethod: string;
+  paymentMethod: string;
 }

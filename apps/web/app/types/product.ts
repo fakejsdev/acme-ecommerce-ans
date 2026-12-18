@@ -1,6 +1,4 @@
-// needed for dotnet & mockups, (swagger/openapi  hehexd)
-// todo: wciagnac te typy do c# core
-export type ProductCategory = 'bluzy' | 't-shirty' | 'spodnie' | 'kurtki' | 'buty' | 'akcesoria';
+export type ProductCategory = "bluzy" | "t-shirty" | "spodnie" | "kurtki" | "buty" | "akcesoria";
 
 export interface Product {
   id: number;
@@ -12,8 +10,17 @@ export interface Product {
   price: number;
   oldPrice?: number;
   color: string;
-  sizes: string[];
+  size: string;
   stock: number;
   featured?: boolean;
   imageUrl: string;
+  variants?: ProductVariant[];
+}
+
+export interface ProductVariant {
+  sku: string;
+  size: string;
+  color: string;
+  price: number;
+  stock: number;
 }

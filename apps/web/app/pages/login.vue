@@ -21,9 +21,7 @@ async function handleSubmit() {
   }
 
   isSubmitting.value = true;
-  await new Promise((resolve) => setTimeout(resolve, 250));
-
-  const res = auth.login(form.email, form.password);
+  const res = await auth.login(form.email, form.password);
   isSubmitting.value = false;
 
   if (!res.ok) {
@@ -42,7 +40,7 @@ async function handleSubmit() {
 }
 
 async function handleDemoLogin(role: UserRole) {
-  const res = auth.loginAsDemo(role);
+  const res = await auth.loginAsDemo(role);
   if (!res.ok) return;
 
   toast.add({

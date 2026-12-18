@@ -25,8 +25,8 @@ const userMenuItems = computed<DropdownMenuItem[][]>(() => [
       label: "Wyloguj się",
       icon: "i-lucide-log-out",
       color: "error",
-      onSelect: () => {
-        auth.logout();
+      onSelect: async () => {
+        await auth.logout();
         toast.add({
           title: "Wylogowano",
           icon: "i-lucide-log-out",
