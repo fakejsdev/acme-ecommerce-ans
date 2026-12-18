@@ -54,3 +54,7 @@ artifacts/
 .nitro/
 .data/
 
+# Submission SQL exports
+INDEKS_*.sql
+
+
