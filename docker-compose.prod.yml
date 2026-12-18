@@ -92,7 +92,7 @@ services:
     depends_on:
       - core
     environment:
-      NUXT_PUBLIC_API_BASE: ${PUBLIC_URL}
+      INTERNAL_API_BASE: http://core:5000
     restart: unless-stopped
 
   caddy:

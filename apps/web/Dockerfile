@@ -5,6 +5,7 @@ COPY package.json bun.lock* ./
 RUN bun install
 
 COPY . .
+ENV INTERNAL_API_BASE=http://core:5000
 RUN bun run build
 
 FROM oven/bun:1-slim AS runtime
