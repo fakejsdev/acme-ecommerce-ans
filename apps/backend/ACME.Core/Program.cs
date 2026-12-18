@@ -36,9 +36,11 @@ builder.Services.AddMassTransit(x =>
     });
 });
 
+var allowedOrigin = builder.Configuration["Cors:AllowedOrigin"] ?? "http://localhost:3000";
+
 builder.Services.AddCors(opt =>
     opt.AddPolicy("Web", p => p
-        .WithOrigins("http://localhost:3000")
+        .WithOrigins(allowedOrigin)
         .AllowAnyHeader()
         .AllowAnyMethod()
         .AllowCredentials()));

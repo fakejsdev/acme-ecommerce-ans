@@ -1,0 +1,11 @@
+{$SITE_ADDRESS::80} {
+	handle /api/* {
+		reverse_proxy core:5000 {
+			flush_interval -1
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}
