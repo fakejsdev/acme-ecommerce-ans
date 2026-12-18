@@ -11,8 +11,20 @@ export default defineNuxtConfig({
     },
   },
   routeRules: {
-    "/api/**": {
-      proxy: `${process.env.INTERNAL_API_BASE || "http://localhost:5000"}/api/**`,
+    "/api/products/**": {
+      proxy: `${process.env.INTERNAL_API_BASE || "http://localhost:5000"}/api/products/**`,
+    },
+    "/api/cart/**": {
+      proxy: `${process.env.INTERNAL_API_BASE || "http://localhost:5000"}/api/cart/**`,
+    },
+    "/api/auth/**": {
+      proxy: `${process.env.INTERNAL_API_BASE || "http://localhost:5000"}/api/auth/**`,
+    },
+    "/api/orders/**": {
+      proxy: `${process.env.INTERNAL_API_BASE || "http://localhost:5000"}/api/orders/**`,
+    },
+    "/api/trace/**": {
+      proxy: `${process.env.INTERNAL_API_BASE || "http://localhost:5000"}/api/trace/**`,
     },
   },
   compatibilityDate: "2025-07-15",

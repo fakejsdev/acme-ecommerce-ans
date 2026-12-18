@@ -1,4 +1,8 @@
 {$SITE_ADDRESS::80} {
+	handle /api/_nuxt_icon/* {
+		reverse_proxy web:3000
+	}
+
 	handle /api/* {
 		reverse_proxy core:5000 {
 			flush_interval -1
