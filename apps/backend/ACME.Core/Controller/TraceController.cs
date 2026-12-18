@@ -13,6 +13,13 @@ public class TraceController(TraceBus traceBus) : ControllerBase
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
+    [HttpPost("ingest")]
+    public IActionResult Ingest([FromBody] TraceEvent ev)
+    {
+        traceBus.Publish(ev.Source, ev.Message, ev.Level, ev.Detail);
+        return Ok();
+    }
+
     [HttpGet("stream")]
     public async Task Stream(CancellationToken ct)
     {
