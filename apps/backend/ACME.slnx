@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="ACME.Contracts/ACME.Contracts.csproj" />
+  <Project Path="ACME.Core/ACME.Core.csproj" />
+  <Project Path="ACME.Worker/ACME.Worker.csproj" />
+</Solution>
