@@ -22,9 +22,24 @@ services:
     volumes:
       - mssql-data:/var/opt/mssql
     restart: unless-stopped
+  
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: app-rabbitmq
+    ports:
+      - '5672:5672'   
+      - '15672:15672' 
+    environment:
+      - RABBITMQ_DEFAULT_USER=${RABBITMQ_USER}
+      - RABBITMQ_DEFAULT_PASS=${RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    restart: unless-stopped
 
 volumes:
   redis-data:
     driver: local
   mssql-data:
+    driver: local
+  rabbitmq-data:
     driver: local
