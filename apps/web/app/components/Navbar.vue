@@ -91,6 +91,11 @@ const items: NavigationMenuItem[] = [
     icon: "i-lucide-receipt",
     to: "/orders",
   },
+  {
+    label: "Dokumentacja",
+    icon: "i-lucide-book-open",
+    to: "/docs",
+  },
 ];
 </script>
 
