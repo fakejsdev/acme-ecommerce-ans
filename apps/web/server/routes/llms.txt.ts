@@ -6,6 +6,7 @@ export default defineEventHandler((event) => {
   const sections: string[] = [
     "# ACME E-Commerce (P071 / 21947) - Full Documentation (llms.txt)",
     "Live: https://ans.fakejs.dev",
+    "PDF text version: https://ans.fakejs.dev/llms-pdf.txt",
     "Repository: https://github.com/fakejsdev/acme-ecommerce-ans",
     "",
   ];
